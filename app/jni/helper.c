@@ -3,15 +3,20 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <sys/resource.h>
 #include <dirent.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
-#include <sys/wait.h>m
+#include <sys/wait.h>
 #include <pthread.h>
 #include <android/log.h>
 
+/*
+ * 历史 Native 双进程守护（仅 Android 5.0 以下有效）。
+ * Android 5.0+ 已由 JobScheduler + 前台服务取代，本文件不再参与 APK 打包，仅保留参考。
+ */
 
 #define PROC_DIRECTORY "/proc/"
 #define CASE_SENSITIVE    1
@@ -52,27 +57,28 @@ void executeCommandWithPopen(char* command, char* out_result, int resultBufferSi
  * 通过am命令启动一个laucher服务，由laucher服务负责进行主服务的检测，laucher服务在检测后自动退出
  */
 void checkAndRestartService(char* service) {
-	LOGI("当前所在的进程pid=", getpid());
+	LOGI("当前所在的进程pid=%d", getpid());
 	char cmdline[200];
 	//通过arm命令进行拉活
-	sprintf(cmdline, "am startservice --user 0 -n %s", service);
+	snprintf(cmdline, sizeof(cmdline), "am startservice --user 0 -n %s", service);
 	char tmp[200];
 	//打印执行启动service的命令
-	sprintf(tmp, "start cmd = %s", cmdline);
+	snprintf(tmp, sizeof(tmp), "start cmd = %s", cmdline);
 	executeCommandWithPopen(cmdline, tmp, 200);
-	LOGI(tmp, TAG);
+	LOGI("%s", tmp);
 }
 
 
 /**
- * 死循环监听WorkService
+ * 死循环监听WorkService（线程拥有 srvname 的副本，负责释放不到——进程常驻）
  */
-void thread(char* srvname) {
+void* thread(void* srvname) {
 	while(1){
 	    LOGI("-----------------死循环监听WorkService");
-		checkAndRestartService(srvname);
+		checkAndRestartService((char*) srvname);
 		sleep(30);
 	}
+	return NULL;
 }
 
 
@@ -85,6 +91,7 @@ int startWorkService(char* srvname, char* sdPath) {
     //pthread_t用于声明线程ID
 	pthread_t id;
 	struct rlimit resourceLimit;
+	char pidPath[256];
 
 	/**
 	 * 第一次fork的作用是让shell认为本条命令已经终止，不用挂在终端输入上。
@@ -103,62 +110,50 @@ int startWorkService(char* srvname, char* sdPath) {
 		// 因为继承来的文件可能某些权限被屏蔽，从而失去某些功能，如读写
 		umask(0);
 
-		int pid = fork();
-		if (pid == 0) { //第二个子进程
-			FILE *filePid;  //生成一个文件叫pid
-			sprintf(sdPath, "%s/pid", sdPath);
-			if((filePid = fopen(sdPath, "a")) == NULL) {
-			//a是以附加的方式打开只写文件。若文件不存在，则会建立该文件；
-			//如果文件存在，写入的数据会被加到文件尾，即文件原先的内容会被保留。（EOF符保留）
-				LOGI("%s文件还未创建!",sdPath);
-				ftruncate(filePid, 0);   //改变文件的大小为0
-				lseek(filePid, 0, SEEK_SET);  //移动文件指针到起始处
-			}
-			fclose(filePid);
-			//换权限重新打开
-			filePid = fopen(sdPath, "rw");   //打开成功返回指针
-			if(filePid > 0){
-				char buffTemp[6];
-				//初始化buffTemp，全部清0
-                //将buffTemp所指向的某一块内存中的内容全部设置为0
+		int pid2 = fork();
+		if (pid2 == 0) { //第二个子进程
+			FILE *filePid;
+			snprintf(pidPath, sizeof(pidPath), "%s/pid", sdPath);
+
+			//读取上一次保存的守护进程号并杀死，避免重复守护
+			filePid = fopen(pidPath, "r");
+			if (filePid != NULL) {
+				char buffTemp[16];
 				memset(buffTemp, 0, sizeof(buffTemp));
-				fseek(filePid, 0, SEEK_SET);  //文件指针回到文件起始处
-				fgets(buffTemp, 6, filePid);     //读取一行
-				LOGI("读取的进程号：%s", buffTemp);
-				if(strlen(buffTemp) > 1){    // 有值
-					//atoi把字符串转换成长整型
+				if (fgets(buffTemp, sizeof(buffTemp), filePid) != NULL && strlen(buffTemp) > 1) {
 					kill(atoi(buffTemp), SIGTERM);
 					LOGI("杀死进程，pid=%d", atoi(buffTemp));
 				}
+				fclose(filePid);
 			}
-			fclose(filePid);
-			filePid = fopen(sdPath, "w");
-			char buff[100];
-			if(filePid > 0){
-				sprintf(buff, "%lu", getpid());
-				fprintf(filePid, "%s\n", buff);   //把进程号写入文件
+
+			//把当前进程号写入文件
+			filePid = fopen(pidPath, "w");
+			if (filePid != NULL) {
+				fprintf(filePid, "%d\n", getpid());
 				LOGI("把进程号写入文件。。。。。");
+				fclose(filePid);
 			}
-			fclose(filePid);
-			fflush(filePid);
 			LOGI("step1 I'am child-child pid=%d", getpid());
 
 			//step2: 修改进程工作目录为根目录，chdir("/").
 			chdir("/");
 
 			//step3:关闭不需要的从父进程继承过来的文件描述符。
-			if (resourceLimit.rlim_max == RLIM_INFINITY) {
+			if (getrlimit(RLIMIT_NOFILE, &resourceLimit) != 0
+					|| resourceLimit.rlim_max == RLIM_INFINITY) {
 				resourceLimit.rlim_max = 1024;
 			}
 			int i;
-			for (i = 0; i < resourceLimit.rlim_max; i++) {
+			for (i = 0; i < (int) resourceLimit.rlim_max; i++) {
 				close(i);
 			}
 
 			umask(0);
-			int ret = pthread_create(&id, NULL, (void *) thread, srvname);
+			//线程使用自己的 srvname 副本，调用方释放原字符串不受影响
+			char* nameCopy = strdup(srvname);
+			int ret = pthread_create(&id, NULL, thread, nameCopy);
 			if (ret != 0) {
-				printf("Create pthread error!\n");
 				exit(1);
 			}
 			int stdfd = open ("/dev/null", O_RDWR);
@@ -173,7 +168,7 @@ int startWorkService(char* srvname, char* sdPath) {
 
 
 /**
- * jstring转String
+ * jstring转String（调用方负责 free）
  */
 char* jstringTostring(JNIEnv* env, jstring jstr) {
 	char* rtn = NULL;
@@ -200,8 +195,15 @@ void Java_jack_com_servicekeep_fork_NativeRuntime_startService(JNIEnv* env, jobj
 		jstring processName, jstring sdpath) {
 	char* rtn = jstringTostring(env, processName);     // 得到进程名称
 	char* sd = jstringTostring(env, sdpath);
+	if (rtn == NULL || sd == NULL) {
+		free(rtn);
+		free(sd);
+		return;
+	}
 	LOGI("Java_jack_com_servicekeep_fork_NativeRuntime_startService run....ProcessName:%s", rtn);
 	startWorkService(rtn, sd);
+	free(rtn);
+	free(sd);
 }
 
 

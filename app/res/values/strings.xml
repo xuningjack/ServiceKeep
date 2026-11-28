@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">ServiceKeep</string>
+    <string name="btn_start_service">启动保活 (Start Keep-Alive)</string>
+    <string name="btn_stop_service">停止保活 (Stop Keep-Alive)</string>
+    <string name="btn_refresh_status">刷新状态 (Refresh Status)</string>
+    <string name="btn_battery_settings">打开电池优化设置 (Battery Optimization)</string>
+    <string name="toast_start_service">已启动保活</string>
+    <string name="toast_stop_service">已停止保活</string>
+    <string name="toast_notification_denied">未授予通知权限：服务仍会运行，但前台通知可能不可见</string>
 </resources>
