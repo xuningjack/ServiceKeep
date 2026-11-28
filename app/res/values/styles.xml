@@ -1,7 +1,7 @@
 <resources>
 
-    <!-- Base application theme. -->
-    <style name="AppTheme">
+    <!-- Base application theme（Material，API 21+） -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
     </style>
 
 </resources>

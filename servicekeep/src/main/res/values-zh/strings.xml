@@ -1,0 +1,5 @@
+<resources>
+    <string name="sk_notification_channel_name">常驻保活服务</string>
+    <string name="sk_notification_title">后台服务运行中</string>
+    <string name="sk_notification_text">实时连接与后台任务保持活跃，点击打开应用</string>
+</resources>

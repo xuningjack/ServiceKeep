@@ -1,0 +1,5 @@
+<resources>
+    <string name="sk_notification_channel_name">Keep-Alive Service</string>
+    <string name="sk_notification_title">Service Running</string>
+    <string name="sk_notification_text">Background service is active. Tap to open the app.</string>
+</resources>

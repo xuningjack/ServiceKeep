@@ -5,5 +5,9 @@
 /.idea/libraries
 .DS_Store
 /build
+/servicekeep/build/
+/servicekeep-ktx/build/
+/servicekeep-legacy/build/
+.kotlin/
 /captures
 .externalNativeBuild

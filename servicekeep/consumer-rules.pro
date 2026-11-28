@@ -1,0 +1,11 @@
+# ServiceKeep consumer R8 / ProGuard rules
+-keep class jack.com.servicekeep.service.** { *; }
+-keep class jack.com.servicekeep.receiver.** { *; }
+-keep class jack.com.servicekeep.manager.KeepAliveManager { *; }
+-keep class jack.com.servicekeep.KeepAliveConfig { *; }
+-keep class jack.com.servicekeep.KeepAliveStrategy { *; }
+-keep interface jack.com.servicekeep.KeepAliveWorkListener { *; }
+-keep interface jack.com.servicekeep.KeepAliveCallback { *; }
+-keep interface jack.com.servicekeep.channel.LongLinkClient { *; }
+-keep interface jack.com.servicekeep.location.LocationKeepAliveProvider { *; }
+-keep class jack.com.servicekeep.metrics.KeepAliveMetrics$MetricsSnapshot { *; }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Optional legacy & non-Play module:
+        Isolated from :servicekeep so Google Play builds never merge 1px Activity
+        or NotificationListenerService declarations unless explicitly included.
+    -->
+    <application>
+        <service
+            android:name="jack.com.servicekeep.legacy.KeepAliveNotificationListenerService"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name="jack.com.servicekeep.legacy.OnePixelKeepAliveActivity"
+            android:configChanges="orientation|keyboard|keyboardHidden|screenSize|screenLayout|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="jack.com.servicekeep.legacy.pixel"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+
+</manifest>
